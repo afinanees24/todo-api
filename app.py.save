@@ -1,0 +1,65 @@
+from flask import Flask, request, jsonify, render_template_string
+import sqlite3
+import os
+
+app = Flask(__name__)
+DB = 'tasks.db'
+
+def init_db():
+    conn = sqlite3.connect(DB)
+    conn.execute('''CREATE TABLE IF NOT EXISTS tasks (
+        number INTEGER PRIMARY KEY AUTOINCREMENT,
+        task TEXT NOT NULL,
+        finished INTEGER DEFAULT 0
+    )''')
+    conn.commit()
+    conn.close()
+
+def row_to_dict(row):
+    return {'number': row[0], 'task': row[1], 'finished': bool(row[2])}
+
+@app.route('/')
+def home():
+    return jsonify({'message': 'Task List API', 'how_to_use': 'Visit /tasks/view to see all tasks'})
+
+@app.route('/tasks', methods=['GET'])
+def get_tasks():
+    conn = sqlite3.connect(DB)
+    rows = conn.execute('SELECT * FROM tasks').fetchall()
+    conn.close()
+    return jsonify([row_to_dict(r) for r in rows])
+
+@app.route('/tasks', methods=['POST'])
+def create_task():
+    task_text = request.json.get('task')
+    if not task_text:
+        return jsonify({'error': 'task required'}), 400
+    conn = sqlite3.connect(DB)
+    cur = conn.execute('INSERT INTO tasks (task) VALUES (?)', (task_text,))
+    conn.commit()
+    new_number = cur.lastrowid
+    conn.close()
+    return jsonify({'number': new_number, 'task': task_text, 'finished': False}), 201
+
+@app.route('/tasks/<int:number>', methods=['PUT'])
+def update_task(number):
+    data = request.json
+    conn = sqlite3.connect(DB)
+    row = conn.execute('SELECT * FROM tasks WHERE number = ?', (number,)).fetchone()
+    if not row:
+        conn.close()
+        return jsonify({'error': 'not found'}), 404
+    task_text = data.get('task', row[1])
+    finished = int(data.get('finished', row[2]))
+    conn.execute('UPDATE tasks SET task = ?, finished = ? WHERE number = ?', (task_text, finished, number))
+    conn.commit()
+    conn.close()
+    return jsonify({'number': number, 'task': task_text, 'finished': bool(finished)})
+
+@app.route('/tasks/<int:number>', methods=['DELETE'])
+def delete_task(number):
+    conn = sqlite3.connect(DB)
+    cur = conn.execute('DELETE FROM tasks WHERE number = ?', (number,))
+    conn.commit()
+    deleted = cur.rowcount
+    conn.
