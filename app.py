@@ -3,63 +3,63 @@ import sqlite3
 import os
 
 app = Flask(__name__)
-DB = 'todos.db'
+DB = 'tasks.db'
 
 def init_db():
     conn = sqlite3.connect(DB)
-    conn.execute('''CREATE TABLE IF NOT EXISTS todos (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        title TEXT NOT NULL,
-        done INTEGER DEFAULT 0
+    conn.execute('''CREATE TABLE IF NOT EXISTS tasks (
+        number INTEGER PRIMARY KEY AUTOINCREMENT,
+        task TEXT NOT NULL,
+        finished INTEGER DEFAULT 0
     )''')
     conn.commit()
     conn.close()
 
 def row_to_dict(row):
-    return {'id': row[0], 'title': row[1], 'done': bool(row[2])}
+    return {'number': row[0], 'task': row[1], 'finished': bool(row[2])}
 
 @app.route('/')
 def home():
-    return jsonify({'message': 'Todo API'})
+    return jsonify({'message': 'Task List API', 'how_to_use': 'Visit /tasks to see all tasks'})
 
-@app.route('/todos', methods=['GET'])
-def get_todos():
+@app.route('/tasks', methods=['GET'])
+def get_tasks():
     conn = sqlite3.connect(DB)
-    rows = conn.execute('SELECT * FROM todos').fetchall()
+    rows = conn.execute('SELECT * FROM tasks').fetchall()
     conn.close()
     return jsonify([row_to_dict(r) for r in rows])
 
-@app.route('/todos', methods=['POST'])
-def create_todo():
-    title = request.json.get('title')
-    if not title:
-        return jsonify({'error': 'title required'}), 400
+@app.route('/tasks', methods=['POST'])
+def create_task():
+    task_text = request.json.get('task')
+    if not task_text:
+        return jsonify({'error': 'task required'}), 400
     conn = sqlite3.connect(DB)
-    cur = conn.execute('INSERT INTO todos (title) VALUES (?)', (title,))
+    cur = conn.execute('INSERT INTO tasks (task) VALUES (?)', (task_text,))
     conn.commit()
-    new_id = cur.lastrowid
+    new_number = cur.lastrowid
     conn.close()
-    return jsonify({'id': new_id, 'title': title, 'done': False}), 201
+    return jsonify({'number': new_number, 'task': task_text, 'finished': False}), 201
 
-@app.route('/todos/<int:todo_id>', methods=['PUT'])
-def update_todo(todo_id):
+@app.route('/tasks/<int:number>', methods=['PUT'])
+def update_task(number):
     data = request.json
     conn = sqlite3.connect(DB)
-    row = conn.execute('SELECT * FROM todos WHERE id = ?', (todo_id,)).fetchone()
+    row = conn.execute('SELECT * FROM tasks WHERE number = ?', (number,)).fetchone()
     if not row:
         conn.close()
         return jsonify({'error': 'not found'}), 404
-    title = data.get('title', row[1])
-    done = int(data.get('done', row[2]))
-    conn.execute('UPDATE todos SET title = ?, done = ? WHERE id = ?', (title, done, todo_id))
+    task_text = data.get('task', row[1])
+    finished = int(data.get('finished', row[2]))
+    conn.execute('UPDATE tasks SET task = ?, finished = ? WHERE number = ?', (task_text, finished, number))
     conn.commit()
     conn.close()
-    return jsonify({'id': todo_id, 'title': title, 'done': bool(done)})
+    return jsonify({'number': number, 'task': task_text, 'finished': bool(finished)})
 
-@app.route('/todos/<int:todo_id>', methods=['DELETE'])
-def delete_todo(todo_id):
+@app.route('/tasks/<int:number>', methods=['DELETE'])
+def delete_task(number):
     conn = sqlite3.connect(DB)
-    cur = conn.execute('DELETE FROM todos WHERE id = ?', (todo_id,))
+    cur = conn.execute('DELETE FROM tasks WHERE number = ?', (number,))
     conn.commit()
     deleted = cur.rowcount
     conn.close()
